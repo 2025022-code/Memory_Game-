@@ -579,13 +579,14 @@ function highlightDistrict(key, color, strokeColor) {
     .style('stroke-width', '2px');
 }
 
-function panTo(key) {
-  const feat = geoData.features.find(f => f.properties.SIDO_SGG === key);
-  if (!feat) return;
+function zoomToSido(key) {
+  const sido = key.split(' ')[0];
+  const features = geoData.features.filter(f => f.properties.SIDO_SGG.startsWith(sido + ' '));
+  if (!features.length) return;
   const W = svgEl.node().clientWidth;
   const H = svgEl.node().clientHeight;
-  const [[x0,y0],[x1,y1]] = pathFn.bounds(feat);
-  const scale = Math.min(10, 0.5 / Math.max((x1-x0)/W, (y1-y0)/H));
+  const [[x0,y0],[x1,y1]] = pathFn.bounds({ type: 'FeatureCollection', features });
+  const scale = Math.min(6, 0.7 / Math.max((x1-x0)/W, (y1-y0)/H));
   const cx = (x0+x1)/2, cy = (y0+y1)/2;
   svgEl.transition().duration(600).call(
     zoomBehavior.transform,
@@ -611,7 +612,7 @@ function askQuestion(key) {
   // 지도 색상 초기화 후 선택 강조
   colorByParty();
   highlightDistrict(key, '#fbbf24', '#f59e0b');
-  panTo(key);
+  zoomToSido(key);
 
   document.getElementById('district-display').textContent = key;
   document.getElementById('question-text').textContent = '이 선거구의 국회의원은 누구인가요?';
