@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>국회의원 암기 게임 — 제22대</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  background: #0f172a;
+  color: #e2e8f0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+header {
+  background: #1e293b;
+  padding: 10px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #334155;
+  flex-shrink: 0;
+}
+h1 { font-size: 1rem; color: #f8fafc; font-weight: 700; }
+h1 span { font-size: 0.75rem; color: #94a3b8; font-weight: 400; margin-left: 6px; }
+.stats { display: flex; gap: 20px; }
+.stat { text-align: center; }
+.stat-val { display: block; font-size: 1.2rem; font-weight: 700; line-height: 1; }
+.stat-label { font-size: 0.65rem; color: #94a3b8; }
+.game-area {
+  display: grid;
+  grid-template-columns: 1fr 360px;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+.map-container {
+  position: relative;
+  background: #0f172a;
+  overflow: hidden;
+}
+#map { width: 100%; height: 100%; }
+.district {
+  stroke: #1e293b;
+  stroke-width: 0.5px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.district:hover { opacity: 0.8; }
+.district.selected {
+  stroke: #fbbf24 !important;
+  stroke-width: 2px !important;
+  filter: drop-shadow(0 0 6px rgba(251,191,36,0.6));
+}
+.district.correct { filter: drop-shadow(0 0 8px rgba(34,197,94,0.8)); }
+.district.wrong { filter: drop-shadow(0 0 8px rgba(239,68,68,0.8)); }
+.quiz-panel {
+  background: #1e293b;
+  border-left: 1px solid #334155;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 12px;
+  overflow-y: auto;
+}
+.progress-bar {
+  background: #334155;
+  border-radius: 4px;
+  height: 5px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+  transition: width 0.4s ease;
+  border-radius: 4px;
+}
+.q-header { color: #94a3b8; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.district-display {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: #fbbf24;
+  min-height: 1.8rem;
+}
+.question-text {
+  font-size: 0.9rem;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+.options-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.option-btn {
+  padding: 12px 8px;
+  border: 1.5px solid #334155;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #e2e8f0;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+  transition: all 0.15s;
+  line-height: 1.3;
+}
+.option-btn:hover:not(:disabled) {
+  border-color: #60a5fa;
+  background: #1e3a5f;
+}
+.option-btn:disabled { cursor: default; }
+.option-btn .party-tag {
+  display: block;
+  font-size: 0.65rem;
+  font-weight: 400;
+  margin-top: 3px;
+  opacity: 0.8;
+}
+.option-btn.correct {
+  border-color: #22c55e;
+  background: #052e16;
+  color: #86efac;
+}
+.option-btn.wrong {
+  border-color: #ef4444;
+  background: #2d0a0a;
+  color: #fca5a5;
+}
+.result-box {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  display: flex;
+  align-items: center;
+}
+.result-box.correct { background: #052e16; color: #86efac; border: 1px solid #22c55e; }
+.result-box.wrong { background: #2d0a0a; color: #fca5a5; border: 1px solid #ef4444; }
+.result-box.empty { background: transparent; }
+.next-btn {
+  padding: 11px;
+  background: #3b82f6;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 700;
+  transition: background 0.15s;
+  margin-top: auto;
+}
+.next-btn:hover:not(:disabled) { background: #2563eb; }
+.next-btn:disabled { background: #334155; color: #64748b; cursor: default; }
+.profile-link {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: #60a5fa;
+  text-decoration: none;
+}
+.profile-link:hover { text-decoration: underline; }
+.hint-text {
+  font-size: 0.72rem;
+  color: #475569;
+  text-align: center;
+}
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0f172a;
+  color: #94a3b8;
+  font-size: 0.9rem;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🗺 국회의원 암기 게임 <span>제22대 지역구 254석</span></h1>
+  <div class="stats">
+    <div class="stat">
+      <span class="stat-val" id="stat-score" style="color:#22c55e">0</span>
+      <span class="stat-label">정답</span>
+    </div>
+    <div class="stat">
+      <span class="stat-val" id="stat-total">0</span>
+      <span class="stat-label">문제</span>
+    </div>
+    <div class="stat">
+      <span class="stat-val" id="stat-streak" style="color:#fbbf24">0</span>
+      <span class="stat-label">연속</span>
+    </div>
+  </div>
+</header>
+
+<div class="game-area">
+  <div class="map-container">
+    <div class="loading-overlay" id="loading">지도 불러오는 중…</div>
+    <svg id="map"></svg>
+  </div>
+  <div class="quiz-panel">
+    <div class="progress-bar">
+      <div class="progress-fill" id="progress" style="width:0%"></div>
+    </div>
+    <div>
+      <div class="q-header">선거구</div>
+      <div class="district-display" id="district-display">—</div>
+    </div>
+    <div class="question-text" id="question-text">잠시 후 시작됩니다…</div>
+    <div class="options-grid" id="options-grid"></div>
+    <div class="result-box empty" id="result-box"></div>
+    <button class="next-btn" id="next-btn" disabled onclick="nextQuestion()">▶ 다음 문제</button>
+    <div class="hint-text">지도를 클릭해서 선거구를 선택할 수도 있어요</div>
+  </div>
+</div>
+
+<script>
+// ===== 정당 색상 =====
+const PARTY_COLORS = {
+  '더불어민주당': '#1d4ed8',
+  '국민의힘': '#dc2626',
+  '개혁신당': '#ea580c',
+  '진보당': '#7c2d12',
+  '조국혁신당': '#7c3aed',
+  '무소속': '#64748b',
+};
+
+// ===== 22대 지역구 의원 데이터 (254명) =====
+const MEMBERS = {
+  // 서울 (48)
+  "서울 종로":      { name:"곽상언",  party:"더불어민주당" },
+  "서울 중구성동갑": { name:"전현희",  party:"더불어민주당" },
+  "서울 중구성동을": { name:"박성준",  party:"더불어민주당" },
+  "서울 용산":      { name:"권영세",  party:"국민의힘" },
+  "서울 광진갑":    { name:"이정헌",  party:"더불어민주당" },
+  "서울 광진을":    { name:"고민정",  party:"더불어민주당" },
+  "서울 동대문갑":  { name:"안규백",  party:"더불어민주당" },
+  "서울 동대문을":  { name:"장경태",  party:"더불어민주당" },
+  "서울 중랑갑":    { name:"서영교",  party:"더불어민주당" },
+  "서울 중랑을":    { name:"박홍근",  party:"더불어민주당" },
+  "서울 성북갑":    { name:"김영배",  party:"더불어민주당" },
+  "서울 성북을":    { name:"김남근",  party:"더불어민주당" },
+  "서울 강북갑":    { name:"천준호",  party:"더불어민주당" },
+  "서울 강북을":    { name:"한민수",  party:"더불어민주당" },
+  "서울 도봉갑":    { name:"김재섭",  party:"국민의힘" },
+  "서울 도봉을":    { name:"오기형",  party:"더불어민주당" },
+  "서울 노원갑":    { name:"우원식",  party:"더불어민주당" },
+  "서울 노원을":    { name:"김성환",  party:"더불어민주당" },
+  "서울 은평갑":    { name:"박주민",  party:"더불어민주당" },
+  "서울 은평을":    { name:"김우영",  party:"더불어민주당" },
+  "서울 서대문갑":  { name:"김동아",  party:"더불어민주당" },
+  "서울 서대문을":  { name:"김영호",  party:"더불어민주당" },
+  "서울 마포갑":    { name:"조정훈",  party:"국민의힘" },
+  "서울 마포을":    { name:"정청래",  party:"더불어민주당" },
+  "서울 양천갑":    { name:"황희",    party:"더불어민주당" },
+  "서울 양천을":    { name:"이용선",  party:"더불어민주당" },
+  "서울 강서갑":    { name:"강선우",  party:"무소속" },
+  "서울 강서을":    { name:"진성준",  party:"더불어민주당" },
+  "서울 강서병":    { name:"한정애",  party:"더불어민주당" },
+  "서울 구로갑":    { name:"이인영",  party:"더불어민주당" },
+  "서울 구로을":    { name:"윤건영",  party:"더불어민주당" },
+  "서울 금천":      { name:"최기상",  party:"더불어민주당" },
+  "서울 영등포갑":  { name:"채현일",  party:"더불어민주당" },
+  "서울 영등포을":  { name:"김민석",  party:"더불어민주당" },
+  "서울 동작갑":    { name:"김병기",  party:"더불어민주당" },
+  "서울 동작을":    { name:"나경원",  party:"국민의힘" },
+  "서울 관악갑":    { name:"박민규",  party:"더불어민주당" },
+  "서울 관악을":    { name:"정태호",  party:"더불어민주당" },
+  "서울 서초갑":    { name:"조은희",  party:"국민의힘" },
+  "서울 서초을":    { name:"신동욱",  party:"국민의힘" },
+  "서울 강남갑":    { name:"서명옥",  party:"국민의힘" },
+  "서울 강남을":    { name:"박수민",  party:"국민의힘" },
+  "서울 강남병":    { name:"고동진",  party:"국민의힘" },
+  "서울 송파갑":    { name:"박정훈",  party:"국민의힘" },
+  "서울 송파을":    { name:"배현진",  party:"국민의힘" },
+  "서울 송파병":    { name:"남인순",  party:"더불어민주당" },
+  "서울 강동갑":    { name:"진선미",  party:"더불어민주당" },
+  "서울 강동을":    { name:"이해식",  party:"더불어민주당" },
+  // 부산 (18)
+  "부산 서구동구":  { name:"곽규택",  party:"국민의힘" },
+  "부산 중구영도":  { name:"조승환",  party:"국민의힘" },
+  "부산 부산진갑":  { name:"정성국",  party:"국민의힘" },
+  "부산 부산진을":  { name:"이헌승",  party:"국민의힘" },
+  "부산 동래":      { name:"서지영",  party:"국민의힘" },
+  "부산 남구":      { name:"박수영",  party:"국민의힘" },
+  "부산 북구갑":    { name:"전재수",  party:"더불어민주당" },
+  "부산 북구을":    { name:"박성훈",  party:"국민의힘" },
+  "부산 해운대갑":  { name:"주진우",  party:"국민의힘" },
+  "부산 해운대을":  { name:"김미애",  party:"국민의힘" },
+  "부산 기장":      { name:"정동만",  party:"국민의힘" },
+  "부산 사하갑":    { name:"이성권",  party:"국민의힘" },
+  "부산 사하을":    { name:"조경태",  party:"국민의힘" },
+  "부산 금정":      { name:"백종헌",  party:"국민의힘" },
+  "부산 강서":      { name:"김도읍",  party:"국민의힘" },
+  "부산 연제":      { name:"김희정",  party:"국민의힘" },
+  "부산 수영":      { name:"정연욱",  party:"국민의힘" },
+  "부산 사상":      { name:"김대식",  party:"국민의힘" },
+  // 대구 (12)
+  "대구 동구군위갑": { name:"최은석",  party:"국민의힘" },
+  "대구 동구군위을": { name:"강대식",  party:"국민의힘" },
+  "대구 서구":       { name:"김상훈",  party:"국민의힘" },
+  "대구 중구남구":   { name:"김기웅",  party:"국민의힘" },
+  "대구 북구갑":     { name:"우재준",  party:"국민의힘" },
+  "대구 북구을":     { name:"김승수",  party:"국민의힘" },
+  "대구 수성갑":     { name:"주호영",  party:"국민의힘" },
+  "대구 수성을":     { name:"이인선",  party:"국민의힘" },
+  "대구 달서갑":     { name:"유영하",  party:"국민의힘" },
+  "대구 달서을":     { name:"윤재옥",  party:"국민의힘" },
+  "대구 달서병":     { name:"권영진",  party:"국민의힘" },
+  "대구 달성":       { name:"추경호",  party:"국민의힘" },
+  // 인천 (14)
+  "인천 중구강화옹진": { name:"배준영",  party:"국민의힘" },
+  "인천 동구미추홀갑": { name:"허종식",  party:"더불어민주당" },
+  "인천 동구미추홀을": { name:"윤상현",  party:"국민의힘" },
+  "인천 연수갑":       { name:"박찬대",  party:"더불어민주당" },
+  "인천 연수을":       { name:"정일영",  party:"더불어민주당" },
+  "인천 남동갑":       { name:"맹성규",  party:"더불어민주당" },
+  "인천 남동을":       { name:"이훈기",  party:"더불어민주당" },
+  "인천 부평갑":       { name:"노종면",  party:"더불어민주당" },
+  "인천 부평을":       { name:"박선원",  party:"더불어민주당" },
+  "인천 계양갑":       { name:"유동수",  party:"더불어민주당" },
+  "인천 계양을":       { name:"이재명",  party:"더불어민주당" },
+  "인천 서구갑":       { name:"김교흥",  party:"더불어민주당" },
+  "인천 서구을":       { name:"이용우",  party:"더불어민주당" },
+  "인천 서구병":       { name:"모경종",  party:"더불어민주당" },
+  // 광주 (8)
+  "광주 동구남구갑": { name:"정진욱",  party:"더불어민주당" },
+  "광주 동구남구을": { name:"안도걸",  party:"더불어민주당" },
+  "광주 서구갑":     { name:"조인철",  party:"더불어민주당" },
+  "광주 서구을":     { name:"양부남",  party:"더불어민주당" },
+  "광주 북구갑":     { name:"정준호",  party:"더불어민주당" },
+  "광주 북구을":     { name:"전진숙",  party:"더불어민주당" },
+  "광주 광산갑":     { name:"박균택",  party:"더불어민주당" },
+  "광주 광산을":     { name:"민형배",  party:"더불어민주당" },
+  // 대전 (7)
+  "대전 동구":   { name:"장철민",  party:"더불어민주당" },
+  "대전 중구":   { name:"박용갑",  party:"더불어민주당" },
+  "대전 서구갑": { name:"장종태",  party:"더불어민주당" },
+  "대전 서구을": { name:"박범계",  party:"더불어민주당" },
+  "대전 유성갑": { name:"조승래",  party:"더불어민주당" },
+  "대전 유성을": { name:"황정아",  party:"더불어민주당" },
+  "대전 대덕":   { name:"박정현",  party:"더불어민주당" },
+  // 울산 (6)
+  "울산 중구": { name:"박성민",  party:"국민의힘" },
+  "울산 남구갑": { name:"김상욱",  party:"국민의힘" },
+  "울산 남구을": { name:"김기현",  party:"국민의힘" },
+  "울산 동구":   { name:"김태선",  party:"더불어민주당" },
+  "울산 북구":   { name:"윤종오",  party:"진보당" },
+  "울산 울주":   { name:"서범수",  party:"국민의힘" },
+  // 세종 (2)
+  "세종 세종갑": { name:"김종민",  party:"무소속" },
+  "세종 세종을": { name:"강준현",  party:"더불어민주당" },
+  // 경기 (60)
+  "경기 수원갑":     { name:"김승원",  party:"더불어민주당" },
+  "경기 수원을":     { name:"백혜련",  party:"더불어민주당" },
+  "경기 수원병":     { name:"김영진",  party:"더불어민주당" },
+  "경기 수원정":     { name:"김준혁",  party:"더불어민주당" },
+  "경기 수원무":     { name:"염태영",  party:"더불어민주당" },
+  "경기 성남수정":   { name:"김태년",  party:"더불어민주당" },
+  "경기 성남중원":   { name:"이수진",  party:"더불어민주당" },
+  "경기 성남분당갑": { name:"안철수",  party:"국민의힘" },
+  "경기 성남분당을": { name:"김은혜",  party:"국민의힘" },
+  "경기 의정부갑":   { name:"박지혜",  party:"더불어민주당" },
+  "경기 의정부을":   { name:"이재강",  party:"더불어민주당" },
+  "경기 안양만안":   { name:"강득구",  party:"더불어민주당" },
+  "경기 안양동안갑": { name:"민병덕",  party:"더불어민주당" },
+  "경기 안양동안을": { name:"이재정",  party:"더불어민주당" },
+  "경기 부천갑":     { name:"서영석",  party:"더불어민주당" },
+  "경기 부천을":     { name:"김기표",  party:"더불어민주당" },
+  "경기 부천병":     { name:"이건태",  party:"더불어민주당" },
+  "경기 광명갑":     { name:"임오경",  party:"더불어민주당" },
+  "경기 광명을":     { name:"김남희",  party:"더불어민주당" },
+  "경기 평택갑":     { name:"홍기원",  party:"더불어민주당" },
+  "경기 평택을":     { name:"이병진",  party:"더불어민주당" },
+  "경기 평택병":     { name:"김현정",  party:"더불어민주당" },
+  "경기 동두천양주연천갑": { name:"정성호",  party:"더불어민주당" },
+  "경기 동두천양주연천을": { name:"김성원",  party:"국민의힘" },
+  "경기 안산갑":     { name:"양문석",  party:"더불어민주당" },
+  "경기 안산을":     { name:"김현",    party:"더불어민주당" },
+  "경기 안산병":     { name:"박해철",  party:"더불어민주당" },
+  "경기 고양갑":     { name:"김성회",  party:"더불어민주당" },
+  "경기 고양을":     { name:"한준호",  party:"더불어민주당" },
+  "경기 고양병":     { name:"이기헌",  party:"더불어민주당" },
+  "경기 고양정":     { name:"김영환",  party:"더불어민주당" },
+  "경기 의왕과천":   { name:"이소영",  party:"더불어민주당" },
+  "경기 구리":       { name:"윤호중",  party:"더불어민주당" },
+  "경기 남양주갑":   { name:"최민희",  party:"더불어민주당" },
+  "경기 남양주을":   { name:"김병주",  party:"더불어민주당" },
+  "경기 남양주병":   { name:"김용민",  party:"더불어민주당" },
+  "경기 오산":       { name:"차지호",  party:"더불어민주당" },
+  "경기 시흥갑":     { name:"문정복",  party:"더불어민주당" },
+  "경기 시흥을":     { name:"조정식",  party:"무소속" },
+  "경기 군포":       { name:"이학영",  party:"더불어민주당" },
+  "경기 하남갑":     { name:"추미애",  party:"더불어민주당" },
+  "경기 하남을":     { name:"김용만",  party:"더불어민주당" },
+  "경기 용인갑":     { name:"이상식",  party:"더불어민주당" },
+  "경기 용인을":     { name:"손명수",  party:"더불어민주당" },
+  "경기 용인병":     { name:"부승찬",  party:"더불어민주당" },
+  "경기 용인정":     { name:"이언주",  party:"더불어민주당" },
+  "경기 파주갑":     { name:"윤후덕",  party:"더불어민주당" },
+  "경기 파주을":     { name:"박정",    party:"더불어민주당" },
+  "경기 이천":       { name:"송석준",  party:"국민의힘" },
+  "경기 안성":       { name:"윤종군",  party:"더불어민주당" },
+  "경기 김포갑":     { name:"김주영",  party:"더불어민주당" },
+  "경기 김포을":     { name:"박상혁",  party:"더불어민주당" },
+  "경기 화성갑":     { name:"송옥주",  party:"더불어민주당" },
+  "경기 화성을":     { name:"이준석",  party:"개혁신당" },
+  "경기 화성병":     { name:"권칠승",  party:"더불어민주당" },
+  "경기 화성정":     { name:"전용기",  party:"더불어민주당" },
+  "경기 광주갑":     { name:"소병훈",  party:"더불어민주당" },
+  "경기 광주을":     { name:"안태준",  party:"더불어민주당" },
+  "경기 포천가평":   { name:"김용태",  party:"국민의힘" },
+  "경기 여주양평":   { name:"김선교",  party:"국민의힘" },
+  // 강원 (8)
+  "강원 춘천철원화천양구갑": { name:"허영",   party:"더불어민주당" },
+  "강원 춘천철원화천양구을": { name:"한기호",  party:"국민의힘" },
+  "강원 원주갑": { name:"박정하",  party:"국민의힘" },
+  "강원 원주을": { name:"송기헌",  party:"더불어민주당" },
+  "강원 강릉":   { name:"권성동",  party:"국민의힘" },
+  "강원 동해태백삼척정선": { name:"이철규",  party:"국민의힘" },
+  "강원 속초인제고성양양": { name:"이양수",  party:"국민의힘" },
+  "강원 홍천횡성영월평창": { name:"유상범",  party:"국민의힘" },
+  // 충북 (8)
+  "충북 청주상당":     { name:"이강일",  party:"더불어민주당" },
+  "충북 청주서원":     { name:"이광희",  party:"더불어민주당" },
+  "충북 청주흥덕":     { name:"이연희",  party:"더불어민주당" },
+  "충북 청주청원":     { name:"송재봉",  party:"더불어민주당" },
+  "충북 충주":         { name:"이종배",  party:"국민의힘" },
+  "충북 제천단양":     { name:"엄태영",  party:"국민의힘" },
+  "충북 보은옥천영동괴산": { name:"박덕흠",  party:"국민의힘" },
+  "충북 증평진천음성": { name:"임호선",  party:"더불어민주당" },
+  // 충남 (11)
+  "충남 천안갑":     { name:"문진석",  party:"더불어민주당" },
+  "충남 천안을":     { name:"이재관",  party:"더불어민주당" },
+  "충남 천안병":     { name:"이정문",  party:"더불어민주당" },
+  "충남 공주부여청양": { name:"박수현",  party:"더불어민주당" },
+  "충남 보령서천":   { name:"장동혁",  party:"국민의힘" },
+  "충남 아산갑":     { name:"복기왕",  party:"더불어민주당" },
+  "충남 아산을":     { name:"강훈식",  party:"더불어민주당" },
+  "충남 서산태안":   { name:"성일종",  party:"국민의힘" },
+  "충남 논산계룡금산": { name:"황명선",  party:"더불어민주당" },
+  "충남 당진":       { name:"어기구",  party:"더불어민주당" },
+  "충남 홍성예산":   { name:"강승규",  party:"국민의힘" },
+  // 전북 (10)
+  "전북 전주갑":     { name:"김윤덕",  party:"더불어민주당" },
+  "전북 전주을":     { name:"이성윤",  party:"더불어민주당" },
+  "전북 전주병":     { name:"정동영",  party:"더불어민주당" },
+  "전북 군산김제부안갑": { name:"신영대",  party:"더불어민주당" },
+  "전북 군산김제부안을": { name:"이원택",  party:"더불어민주당" },
+  "전북 익산갑":     { name:"이춘석",  party:"무소속" },
+  "전북 익산을":     { name:"한병도",  party:"더불어민주당" },
+  "전북 정읍고창":   { name:"윤준병",  party:"더불어민주당" },
+  "전북 남원장수임실순창": { name:"박희승",  party:"더불어민주당" },
+  "전북 완주진안무주":   { name:"안호영",  party:"더불어민주당" },
+  // 전남 (10)
+  "전남 목포":       { name:"김원이",  party:"더불어민주당" },
+  "전남 여수갑":     { name:"주철현",  party:"더불어민주당" },
+  "전남 여수을":     { name:"조계원",  party:"더불어민주당" },
+  "전남 순천광양곡성구례갑": { name:"김문수",  party:"더불어민주당" },
+  "전남 순천광양곡성구례을": { name:"권향엽",  party:"더불어민주당" },
+  "전남 나주화순":   { name:"신정훈",  party:"더불어민주당" },
+  "전남 담양함평영광장성": { name:"이개호",  party:"더불어민주당" },
+  "전남 고흥보성장흥강진": { name:"문금주",  party:"더불어민주당" },
+  "전남 해남완도진도": { name:"박지원",  party:"더불어민주당" },
+  "전남 영암무안신안": { name:"서삼석",  party:"더불어민주당" },
+  // 경북 (13)
+  "경북 포항북구":   { name:"김정재",  party:"국민의힘" },
+  "경북 포항남울릉": { name:"이상휘",  party:"국민의힘" },
+  "경북 경주":       { name:"김석기",  party:"국민의힘" },
+  "경북 김천":       { name:"송언석",  party:"국민의힘" },
+  "경북 안동예천":   { name:"김형동",  party:"국민의힘" },
+  "경북 구미갑":     { name:"구자근",  party:"국민의힘" },
+  "경북 구미을":     { name:"강명구",  party:"국민의힘" },
+  "경북 영주영양봉화": { name:"임종득",  party:"국민의힘" },
+  "경북 영천청도":   { name:"이만희",  party:"국민의힘" },
+  "경북 상주문경":   { name:"임이자",  party:"국민의힘" },
+  "경북 경산":       { name:"조지연",  party:"국민의힘" },
+  "경북 고령성주칠곡": { name:"정희용",  party:"국민의힘" },
+  "경북 의성청송영덕울진": { name:"박형수",  party:"국민의힘" },
+  // 경남 (16)
+  "경남 창원의창":   { name:"김종양",  party:"국민의힘" },
+  "경남 창원성산":   { name:"허성무",  party:"더불어민주당" },
+  "경남 창원마산합포": { name:"최형두",  party:"국민의힘" },
+  "경남 창원마산회원": { name:"윤한홍",  party:"국민의힘" },
+  "경남 창원진해":   { name:"이종욱",  party:"국민의힘" },
+  "경남 진주갑":     { name:"박대출",  party:"국민의힘" },
+  "경남 진주을":     { name:"강민국",  party:"국민의힘" },
+  "경남 통영고성":   { name:"정점식",  party:"국민의힘" },
+  "경남 사천남해하동": { name:"서천호",  party:"국민의힘" },
+  "경남 김해갑":     { name:"민홍철",  party:"더불어민주당" },
+  "경남 김해을":     { name:"김정호",  party:"더불어민주당" },
+  "경남 밀양의령함안창녕": { name:"박상웅",  party:"국민의힘" },
+  "경남 거제":       { name:"서일준",  party:"국민의힘" },
+  "경남 양산갑":     { name:"윤영석",  party:"국민의힘" },
+  "경남 양산을":     { name:"김태호",  party:"국민의힘" },
+  "경남 산청함양거창합천": { name:"신성범",  party:"국민의힘" },
+  // 제주 (3)
+  "제주 제주갑": { name:"문대림",  party:"더불어민주당" },
+  "제주 제주을": { name:"김한규",  party:"더불어민주당" },
+  "제주 서귀포": { name:"위성곤",  party:"더불어민주당" },
+};
+
+// ===== 상태 =====
+let geoData = null;
+let svgEl, gEl, projection, pathFn, zoomBehavior;
+let currentKey = null;
+let answered = false;
+let score = 0, totalQ = 0, streak = 0;
+const TOTAL_Q = 30;
+let questionNum = 0;
+
+// ===== 지도 초기화 =====
+function initMap(geojson) {
+  geoData = geojson;
+  svgEl = d3.select('#map');
+  svgEl.selectAll('*').remove();
+
+  const W = svgEl.node().clientWidth || 800;
+  const H = svgEl.node().clientHeight || 600;
+
+  gEl = svgEl.append('g');
+
+  projection = d3.geoMercator().center([128, 36]).scale(4500).translate([W/2, H/2]);
+  pathFn = d3.geoPath().projection(projection);
+
+  zoomBehavior = d3.zoom()
+    .scaleExtent([0.3, 12])
+    .on('zoom', e => gEl.attr('transform', e.transform));
+  svgEl.call(zoomBehavior);
+
+  gEl.selectAll('path')
+    .data(geojson.features)
+    .join('path')
+    .attr('class', 'district')
+    .attr('d', pathFn)
+    .attr('data-key', d => d.properties.SIDO_SGG)
+    .on('click', (ev, d) => {
+      if (!answered && MEMBERS[d.properties.SIDO_SGG]) askQuestion(d.properties.SIDO_SGG);
+    });
+
+  fitMap();
+  colorByParty();
+}
+
+function fitMap() {
+  const W = svgEl.node().clientWidth;
+  const H = svgEl.node().clientHeight;
+  const all = {type:'FeatureCollection', features: geoData.features};
+  const [[x0,y0],[x1,y1]] = pathFn.bounds(all);
+  const scale = 0.88 / Math.max((x1-x0)/W, (y1-y0)/H);
+  const tx = (W - scale*(x0+x1)) / 2;
+  const ty = (H - scale*(y0+y1)) / 2;
+  svgEl.call(zoomBehavior.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+}
+
+function colorByParty() {
+  gEl.selectAll('path.district').style('fill', function(d) {
+    const m = MEMBERS[d.properties.SIDO_SGG];
+    if (!m) return '#1e293b';
+    const hex = PARTY_COLORS[m.party] || '#475569';
+    return hex + '55'; // 33% opacity via hex
+  }).style('stroke', '#0f172a');
+}
+
+function highlightDistrict(key, color, strokeColor) {
+  gEl.selectAll('path.district')
+    .filter(d => d.properties.SIDO_SGG === key)
+    .style('fill', color)
+    .style('stroke', strokeColor)
+    .style('stroke-width', '2px');
+}
+
+function panTo(key) {
+  const feat = geoData.features.find(f => f.properties.SIDO_SGG === key);
+  if (!feat) return;
+  const W = svgEl.node().clientWidth;
+  const H = svgEl.node().clientHeight;
+  const [[x0,y0],[x1,y1]] = pathFn.bounds(feat);
+  const scale = Math.min(10, 0.5 / Math.max((x1-x0)/W, (y1-y0)/H));
+  const cx = (x0+x1)/2, cy = (y0+y1)/2;
+  svgEl.transition().duration(600).call(
+    zoomBehavior.transform,
+    d3.zoomIdentity.translate(W/2, H/2).scale(scale).translate(-cx, -cy)
+  );
+}
+
+// ===== 퀴즈 =====
+function nextQuestion() {
+  if (questionNum >= TOTAL_Q) { showFinal(); return; }
+
+  const keys = Object.keys(MEMBERS);
+  const key = keys[Math.floor(Math.random() * keys.length)];
+  askQuestion(key);
+}
+
+function askQuestion(key) {
+  currentKey = key;
+  const member = MEMBERS[key];
+  answered = false;
+  questionNum++;
+
+  // 지도 색상 초기화 후 선택 강조
+  colorByParty();
+  highlightDistrict(key, '#fbbf24', '#f59e0b');
+  panTo(key);
+
+  document.getElementById('district-display').textContent = key;
+  document.getElementById('question-text').textContent = '이 선거구의 국회의원은 누구인가요?';
+  document.getElementById('result-box').className = 'result-box empty';
+  document.getElementById('result-box').innerHTML = '';
+  document.getElementById('next-btn').disabled = true;
+
+  // 4지선다 생성
+  const allNames = Object.values(MEMBERS);
+  const wrongs = allNames.filter(m => m.name !== member.name)
+    .sort(() => Math.random() - 0.5).slice(0, 3);
+  const choices = [...wrongs, member].sort(() => Math.random() - 0.5);
+
+  const grid = document.getElementById('options-grid');
+  grid.innerHTML = '';
+  choices.forEach(ch => {
+    const btn = document.createElement('button');
+    btn.className = 'option-btn';
+    const pcolor = PARTY_COLORS[ch.party] || '#64748b';
+    btn.innerHTML = `${ch.name}<span class="party-tag" style="color:${pcolor}">${ch.party}</span>`;
+    btn.onclick = () => checkAnswer(ch, member);
+    grid.appendChild(btn);
+  });
+
+  updateProgress();
+}
+
+function checkAnswer(selected, correct) {
+  if (answered) return;
+  answered = true;
+  totalQ++;
+
+  const isOk = selected.name === correct.name;
+  if (isOk) { score++; streak++; } else { streak = 0; }
+
+  // 버튼 상태
+  document.querySelectorAll('.option-btn').forEach(btn => {
+    const nameInBtn = btn.childNodes[0].textContent.trim();
+    if (nameInBtn === correct.name) btn.classList.add('correct');
+    else if (nameInBtn === selected.name && !isOk) btn.classList.add('wrong');
+    btn.disabled = true;
+  });
+
+  // 지도 색상
+  highlightDistrict(currentKey, isOk ? '#22c55e' : '#ef4444', isOk ? '#16a34a' : '#dc2626');
+
+  // 결과 메시지
+  const box = document.getElementById('result-box');
+  box.className = 'result-box ' + (isOk ? 'correct' : 'wrong');
+  const pcolor = PARTY_COLORS[correct.party] || '#64748b';
+  const searchName = encodeURIComponent(correct.name);
+  box.innerHTML = `
+    ${isOk ? '✅ 정답!' : '❌ 오답'}
+    <strong style="margin-left:4px">${correct.name}</strong>
+    <span style="color:${pcolor};font-size:0.75rem;margin-left:4px">${correct.party}</span>
+    <br>
+    <a class="profile-link"
+       href="https://search.naver.com/search.naver?query=${searchName}+국회의원"
+       target="_blank">🔍 검색하기</a>
+  `;
+
+  document.getElementById('stat-score').textContent = score;
+  document.getElementById('stat-total').textContent = totalQ;
+  document.getElementById('stat-streak').textContent = streak;
+  document.getElementById('next-btn').disabled = false;
+
+  updateProgress();
+}
+
+function updateProgress() {
+  document.getElementById('progress').style.width = Math.min(100, (questionNum / TOTAL_Q) * 100) + '%';
+}
+
+function showFinal() {
+  document.getElementById('district-display').textContent = '게임 끝!';
+  const pct = Math.round(score / TOTAL_Q * 100);
+  document.getElementById('question-text').textContent =
+    `${TOTAL_Q}문제 중 ${score}개 정답 (${pct}%)`;
+  document.getElementById('options-grid').innerHTML = '';
+  const box = document.getElementById('result-box');
+  box.className = 'result-box ' + (pct >= 70 ? 'correct' : 'wrong');
+  box.textContent = pct >= 90 ? '🏆 국회의원 전문가!' : pct >= 70 ? '👏 잘했어요!' : pct >= 50 ? '📚 조금만 더!' : '💪 계속 연습하면 됩니다!';
+  const btn = document.getElementById('next-btn');
+  btn.textContent = '🔄 다시 시작';
+  btn.disabled = false;
+  btn.onclick = resetGame;
+}
+
+function resetGame() {
+  score = 0; totalQ = 0; streak = 0; questionNum = 0;
+  document.getElementById('stat-score').textContent = 0;
+  document.getElementById('stat-total').textContent = 0;
+  document.getElementById('stat-streak').textContent = 0;
+  document.getElementById('next-btn').textContent = '▶ 다음 문제';
+  document.getElementById('next-btn').onclick = nextQuestion;
+  document.getElementById('progress').style.width = '0%';
+  colorByParty();
+  fitMap();
+  nextQuestion();
+}
+
+// ===== 시작 =====
+async function init() {
+  try {
+    const url = 'https://raw.githubusercontent.com/OhmyNews/2024_22_elec_map/main/2024_22_Elec_simplify.json';
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const geojson = await res.json();
+
+    document.getElementById('loading').style.display = 'none';
+    initMap(geojson);
+
+    const matched = geojson.features.filter(f => MEMBERS[f.properties.SIDO_SGG]).length;
+    console.log(`선거구 매칭: ${matched} / ${geojson.features.length}`);
+
+    document.getElementById('next-btn').disabled = false;
+    document.getElementById('question-text').textContent = '▶ 다음 문제를 눌러 시작하세요';
+    nextQuestion();
+  } catch (e) {
+    document.getElementById('loading').textContent = '지도 로드 실패: ' + e.message;
+    console.error(e);
+  }
+}
+
+window.addEventListener('load', init);
+window.addEventListener('resize', () => { if (geoData) { initMap(geoData); } });
+</script>
+</body>
+</html>
