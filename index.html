@@ -91,46 +91,52 @@ h1 span { font-size: 0.75rem; color: #94a3b8; font-weight: 400; margin-left: 6px
   color: #cbd5e1;
   line-height: 1.4;
 }
-.options-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+.input-row {
+  display: flex;
   gap: 8px;
 }
-.option-btn {
-  padding: 12px 8px;
+.answer-input {
+  flex: 1;
+  padding: 11px 14px;
+  background: #0f172a;
   border: 1.5px solid #334155;
   border-radius: 8px;
-  background: #0f172a;
   color: #e2e8f0;
+  font-size: 1rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.answer-input:focus { border-color: #60a5fa; }
+.answer-input:disabled { opacity: 0.5; cursor: default; }
+.answer-input.correct { border-color: #22c55e; background: #052e16; color: #86efac; }
+.answer-input.wrong   { border-color: #ef4444; background: #2d0a0a; color: #fca5a5; }
+.submit-btn {
+  padding: 11px 16px;
+  background: #3b82f6;
+  color: white;
+  border: none;
+  border-radius: 8px;
   cursor: pointer;
   font-size: 0.9rem;
-  font-weight: 600;
-  text-align: center;
-  transition: all 0.15s;
-  line-height: 1.3;
+  font-weight: 700;
+  transition: background 0.15s;
+  white-space: nowrap;
 }
-.option-btn:hover:not(:disabled) {
-  border-color: #60a5fa;
-  background: #1e3a5f;
+.submit-btn:hover:not(:disabled) { background: #2563eb; }
+.submit-btn:disabled { background: #334155; color: #64748b; cursor: default; }
+.hint-reveal {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
 }
-.option-btn:disabled { cursor: default; }
-.option-btn .party-tag {
-  display: block;
-  font-size: 0.65rem;
-  font-weight: 400;
-  margin-top: 3px;
-  opacity: 0.8;
-}
-.option-btn.correct {
-  border-color: #22c55e;
-  background: #052e16;
-  color: #86efac;
-}
-.option-btn.wrong {
-  border-color: #ef4444;
-  background: #2d0a0a;
-  color: #fca5a5;
-}
+.hint-reveal:hover { color: #e2e8f0; }
 .result-box {
   min-height: 40px;
   padding: 8px 12px;
@@ -216,7 +222,11 @@ h1 span { font-size: 0.75rem; color: #94a3b8; font-weight: 400; margin-left: 6px
       <div class="district-display" id="district-display">—</div>
     </div>
     <div class="question-text" id="question-text">잠시 후 시작됩니다…</div>
-    <div class="options-grid" id="options-grid"></div>
+    <div class="input-row">
+      <input class="answer-input" id="answer-input" type="text" placeholder="의원 이름 입력…" disabled autocomplete="off" />
+      <button class="submit-btn" id="submit-btn" disabled onclick="submitAnswer()">확인</button>
+    </div>
+    <button class="hint-reveal" id="hint-btn" style="display:none" onclick="showHint()">힌트 보기 (성씨 공개)</button>
     <div class="result-box empty" id="result-box"></div>
     <button class="next-btn" id="next-btn" disabled onclick="nextQuestion()">▶ 다음 문제</button>
     <div class="hint-text">지도를 클릭해서 선거구를 선택할 수도 있어요</div>
@@ -605,68 +615,74 @@ function nextQuestion() {
 
 function askQuestion(key) {
   currentKey = key;
-  const member = MEMBERS[key];
   answered = false;
   questionNum++;
 
-  // 지도 색상 초기화 후 선택 강조
   colorByParty();
   highlightDistrict(key, '#fbbf24', '#f59e0b');
   zoomToSido(key);
 
   document.getElementById('district-display').textContent = key;
-  document.getElementById('question-text').textContent = '이 선거구의 국회의원은 누구인가요?';
+  document.getElementById('question-text').textContent = '이 선거구의 국회의원 이름은?';
   document.getElementById('result-box').className = 'result-box empty';
   document.getElementById('result-box').innerHTML = '';
   document.getElementById('next-btn').disabled = true;
+  document.getElementById('hint-btn').style.display = 'inline';
+  document.getElementById('hint-btn').textContent = '힌트 보기 (성씨 공개)';
 
-  // 4지선다 생성
-  const allNames = Object.values(MEMBERS);
-  const wrongs = allNames.filter(m => m.name !== member.name)
-    .sort(() => Math.random() - 0.5).slice(0, 3);
-  const choices = [...wrongs, member].sort(() => Math.random() - 0.5);
+  const inp = document.getElementById('answer-input');
+  inp.value = '';
+  inp.disabled = false;
+  inp.className = 'answer-input';
+  inp.placeholder = '의원 이름 입력…';
+  inp.focus();
 
-  const grid = document.getElementById('options-grid');
-  grid.innerHTML = '';
-  choices.forEach(ch => {
-    const btn = document.createElement('button');
-    btn.className = 'option-btn';
-    const pcolor = PARTY_COLORS[ch.party] || '#64748b';
-    btn.innerHTML = `${ch.name}<span class="party-tag" style="color:${pcolor}">${ch.party}</span>`;
-    btn.onclick = () => checkAnswer(ch, member);
-    grid.appendChild(btn);
-  });
+  const sub = document.getElementById('submit-btn');
+  sub.disabled = false;
 
   updateProgress();
 }
 
-function checkAnswer(selected, correct) {
+function submitAnswer() {
+  if (answered) return;
+  const inp = document.getElementById('answer-input');
+  const typed = inp.value.trim();
+  if (!typed) { inp.focus(); return; }
+  resolveAnswer(typed);
+}
+
+function showHint() {
+  const member = MEMBERS[currentKey];
+  const hint = member.name[0] + '○'.repeat(member.name.length - 1);
+  document.getElementById('hint-btn').textContent = `힌트: ${hint}`;
+  document.getElementById('hint-btn').disabled = true;
+}
+
+function resolveAnswer(typed) {
   if (answered) return;
   answered = true;
   totalQ++;
 
-  const isOk = selected.name === correct.name;
+  const correct = MEMBERS[currentKey];
+  const isOk = typed === correct.name;
   if (isOk) { score++; streak++; } else { streak = 0; }
 
-  // 버튼 상태
-  document.querySelectorAll('.option-btn').forEach(btn => {
-    const nameInBtn = btn.childNodes[0].textContent.trim();
-    if (nameInBtn === correct.name) btn.classList.add('correct');
-    else if (nameInBtn === selected.name && !isOk) btn.classList.add('wrong');
-    btn.disabled = true;
-  });
+  const inp = document.getElementById('answer-input');
+  inp.disabled = true;
+  inp.className = 'answer-input ' + (isOk ? 'correct' : 'wrong');
+  if (!isOk) inp.value = typed;
 
-  // 지도 색상
+  document.getElementById('submit-btn').disabled = true;
+  document.getElementById('hint-btn').style.display = 'none';
+
   highlightDistrict(currentKey, isOk ? '#22c55e' : '#ef4444', isOk ? '#16a34a' : '#dc2626');
 
-  // 결과 메시지
   const box = document.getElementById('result-box');
   box.className = 'result-box ' + (isOk ? 'correct' : 'wrong');
   const pcolor = PARTY_COLORS[correct.party] || '#64748b';
   const searchName = encodeURIComponent(correct.name);
   box.innerHTML = `
-    ${isOk ? '✅ 정답!' : '❌ 오답'}
-    <strong style="margin-left:4px">${correct.name}</strong>
+    ${isOk ? '✅ 정답!' : `❌ 오답 — 정답: <strong>${correct.name}</strong>`}
     <span style="color:${pcolor};font-size:0.75rem;margin-left:4px">${correct.party}</span>
     <br>
     <a class="profile-link"
@@ -709,6 +725,10 @@ function resetGame() {
   document.getElementById('next-btn').textContent = '▶ 다음 문제';
   document.getElementById('next-btn').onclick = nextQuestion;
   document.getElementById('progress').style.width = '0%';
+  document.getElementById('answer-input').value = '';
+  document.getElementById('answer-input').disabled = true;
+  document.getElementById('submit-btn').disabled = true;
+  document.getElementById('hint-btn').style.display = 'none';
   colorByParty();
   fitMap();
   nextQuestion();
@@ -737,7 +757,12 @@ async function init() {
   }
 }
 
-window.addEventListener('load', init);
+window.addEventListener('load', () => {
+  document.getElementById('answer-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') submitAnswer();
+  });
+  init();
+});
 window.addEventListener('resize', () => { if (geoData) { initMap(geoData); } });
 </script>
 </body>
